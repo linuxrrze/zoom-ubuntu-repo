@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
   pages: write
   id-token: write
 
@@ -73,6 +74,19 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: public
+
+      # The artifact list API can lag behind a finished upload, deploy-pages
+      # then fails with 'No artifacts named "github-pages" were found'
+      - name: Wait until the Pages artifact is listed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 36); do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages" -q '.total_count')
+            [ "${n:-0}" -ge 1 ] && { echo "Artifact listed after $(( (i - 1) * 5 ))s"; exit 0; }
+            sleep 5
+          done
+          echo "::warning::Pages artifact still not listed after 3 minutes, trying to deploy anyway"
 
       - id: deploy
         uses: actions/deploy-pages@v5
