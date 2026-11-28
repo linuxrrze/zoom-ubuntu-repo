@@ -17,7 +17,11 @@ VERSION_FILE="${ZOOM_CACHE}/zoom_deb.version"
 ZOOM_CLIENT_URL="https://zoom.us/client/latest/zoom_amd64.deb"
 ZOOM_PUBKEY_URL="https://zoom.us/linux/download/pubkey"
 
+# Quiet by default so cron only mails when something happens; -v for manual runs
 QUIET=true
+case "$1" in
+  -v|--verbose) QUIET=false ;;
+esac
 
 ########################################################################################################################
 # FUNCTIONS
@@ -104,10 +108,17 @@ function download_latest_zoom()
 {
   $QUIET || echo -n "Checking for downloads... "
   LATEST_ZOOM_VER=$(tail -n 1 "$VERSION_FILE")
-  TARGET_FILE="${ZOOM_REPO}/zoom_${LATEST_ZOOM_VER}_amd64.deb"
+  FILENAME="zoom_${LATEST_ZOOM_VER}_amd64.deb"
+  TARGET_FILE="${ZOOM_REPO}/${FILENAME}"
   if [ -f "${TARGET_FILE}" ]; then
-    $QUIET || echo "Already up-to-date (${TARGET_FILE})"
-    exit 1 # indicates no error - but also nothing was downloaded
+    $QUIET || echo "Already downloaded (${TARGET_FILE})"
+    # The index may be missing the file, e.g. if an earlier run stopped before build_repo
+    if [ -f "${ZOOM_REPO}/Packages" ] && grep -qF "/${FILENAME}" "${ZOOM_REPO}/Packages"; then
+      $QUIET || echo "Repo up-to-date"
+      return 1 # no error, but nothing to rebuild
+    fi
+    echo "${FILENAME} is not in the repo index yet"
+    return 0
   else
     echo "Found new version (${LATEST_ZOOM_VER})."
     echo -n "Downloading... "
