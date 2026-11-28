@@ -108,6 +108,7 @@ linux # echo '0 * * * * nobody /usr/local/bin/zoom-update.cron' > /etc/cron.d/zo
 
 Each download is checked against Zoom's signature (key from `https://zoom.us/linux/download/pubkey`), including
 the package contents, before it is added. If Zoom changes its key, the script stops until you review the new key.
+The script is silent unless something changed, so cron only mails you then; run it with `-v` to see every step.
 The repository is a flat one (`Packages`, `Packages.gz`, unsigned `Release`), see the commented line in
 `zoom-repo-example.list`.
 
