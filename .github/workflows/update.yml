@@ -14,7 +14,6 @@ on:
 
 permissions:
   contents: write
-  actions: read
   pages: write
   id-token: write
 
@@ -27,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy-retry.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
 
@@ -75,20 +74,22 @@ jobs:
         with:
           path: public
 
-      # The artifact list API can lag behind a finished upload, deploy-pages
-      # then fails with 'No artifacts named "github-pages" were found'
-      - name: Wait until the Pages artifact is listed
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          for i in $(seq 36); do
-            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages" -q '.total_count')
-            [ "${n:-0}" -ge 1 ] && { echo "Artifact listed after $(( (i - 1) * 5 ))s"; exit 0; }
-            sleep 5
-          done
-          echo "::warning::Pages artifact still not listed after 3 minutes, trying to deploy anyway"
-
+      # GitHub's artifact listing is eventually consistent: deploy-pages can
+      # fail with 'No artifacts named "github-pages" were found' even right
+      # after another API call did list the artifact. Polling beforehand
+      # doesn't help, so retry the deployment itself after a pause.
       - id: deploy
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+
+      - name: Wait before retrying the deployment
+        if: steps.deploy.outcome == 'failure'
+        run: |
+          echo "::warning::Pages deployment failed, retrying in 60s"
+          sleep 60
+
+      - id: deploy-retry
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v5
 
       - name: Report problems with Zoom's latest version
